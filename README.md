@@ -64,3 +64,6 @@ The **Create Delta Table DAG** automates the conversion of the `DEV_SCHEMA.TOPIC
 - **Workflow:**
   1. **Source Table Selection:** Read data from the `DEV_SCHEMA.TOPIC` table.
   2. **Delta Table Creation:** Write the data into a Delta file located in `data/delta_output`.
+
+## ER diagram
+![ER Diagram](image/ER_diagram.drawio.png)
