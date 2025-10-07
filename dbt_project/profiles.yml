@@ -1,0 +1,7 @@
+duckdb_profile:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: /opt/airflow/data/warehouse.duckdb
+      schema: DEV_SCHEMA

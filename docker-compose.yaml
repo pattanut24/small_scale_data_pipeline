@@ -1,0 +1,93 @@
+version: '3'
+x-airflow-common: 
+  &airflow-common 
+  build: .
+  environment: 
+    &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__FERNET_KEY: 'mYt9b1yN5kQzR1fH_X7J6x6l5vG-3K8oG5wJ0tV1ZLg='
+    AIRFLOW__WEBSERVER__SECRET_KEY: 'mYt9b1yN5kQzR1fH_X7J6x6l5vG-3K8oG5wJ0tV1ZLg='
+
+  volumes: 
+      - ./dags:/opt/airflow/dags
+      - ./dbt_project:/opt/airflow/dbt_project
+      - ./data:/opt/airflow/data
+      
+  depends_on:
+    redis:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - ./postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+    restart: always
+
+  redis:
+    image: redis:7
+    ports: 
+      - 6379:6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 5
+      timeout: 30s
+    restart: always
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command: -c "airflow db init && \
+                 airflow users create --username airflow --firstname Air --lastname Flow \
+                 --role Admin --email admin@example.com --password airflow"
+
+  airflow-webserver:
+    <<: *airflow-common
+    user: root
+    command: webserver
+    ports:
+      - '8080:8080'
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+    restart: always
+
+  airflow-scheduler:
+    <<: *airflow-common
+    user: root
+    command: scheduler
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 10s
+      timeout: 10s
+      retries: 5
+    restart: always
+    
+  dbt-docs:
+    image: python:3.10
+    container_name: dbt_docs_server
+    working_dir: /opt/airflow/dbt_project/target
+    command: python3 -m http.server 8081 --bind 0.0.0.0
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./dbt_project:/opt/airflow/dbt_project
+    restart: always
+
+volumes:
+  postgres-db-volume: 
